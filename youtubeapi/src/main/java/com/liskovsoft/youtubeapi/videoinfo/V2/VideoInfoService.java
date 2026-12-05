@@ -973,6 +973,15 @@ public class VideoInfoService extends VideoInfoServiceBase {
             }
         }
 
+        // Some videos (e.g. UyZ2OXwtpI0, styled/karaoke captions) come with no captions at all to TV and Android clients.
+        // The iOS client still lists them, and its timedtext urls work without a pot.
+        if (!result.hasSubtitles() && !result.isLive() && result.getClient() != AppClient.IOS) {
+            VideoInfo iosInfo = FetchStages.time("subtitles", AppClient.IOS.name(), () -> getIOSSubtitles(videoId, clickTrackingParams));
+            if (iosInfo != null && iosInfo.hasSubtitles()) {
+                result.copySubtitlesFrom(iosInfo);
+            }
+        }
+
         // TV and others has a limited number of auto generated subtitles
         if (needMoreSubtitles(result)) {
             Log.d(TAG, "Enable full list of auto generated subtitles...");
@@ -1127,6 +1136,19 @@ public class VideoInfoService extends VideoInfoServiceBase {
 
     private static boolean shouldUnlockMoreSubtitles(VideoInfo videoInfo) {
         return videoInfo != null && videoInfo.hasSubtitles() && getData().isMoreSubtitlesUnlocked();
+    }
+
+    /**
+     * Signed out: not through mUseAuth, which a fetch running meanwhile reads
+     */
+    private VideoInfo getIOSSubtitles(String videoId, String clickTrackingParams) {
+        try {
+            String videoInfoQuery = VideoInfoApiHelper.getVideoInfoQuery(AppClient.IOS, videoId, clickTrackingParams);
+            return getVideoInfo(AppClient.IOS, videoInfoQuery, false);
+        } catch (Exception e) {
+            Log.e(TAG, "Can't get iOS subtitles: %s", e.getMessage());
+            return null;
+        }
     }
 
     private static boolean needMoreSubtitles(VideoInfo videoInfo) {
